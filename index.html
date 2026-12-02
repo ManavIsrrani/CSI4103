@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Graph Isomorphism Demo</title>
+<style>
+:root{--navy:#14213d;--red:#8c2f39;--panel:#f2f3f8;--line:#cdd0e0;--edge:#5f6373;--ok:#237a4b;--bad:#c62828}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#1d1f27;font-family:Carlito,Calibri,system-ui,sans-serif;font-size:17px}
+main{max-width:1120px;margin:auto;padding:24px 16px}
+h1,h2{font-family:Cambria,Caladea,Georgia,serif}
+h1{color:var(--navy);margin:0 0 18px;font-size:clamp(26px,4vw,40px)}
+sub{font-size:.7em;line-height:0;vertical-align:-.3em}
+h2{color:var(--red);margin:0 0 8px;font-size:21px}
+.graphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--red);padding:12px}
+svg{width:100%;height:auto;display:block}
+.edge{stroke:var(--edge);stroke-width:3;transition:stroke .2s}
+.edge.ok{stroke:var(--ok);stroke-width:7}
+.edge.bad{stroke:var(--bad);stroke-width:7;stroke-dasharray:9 6}
+.ghost{stroke:#b9bdcf;stroke-width:11;opacity:0}
+.node circle{fill:var(--navy);transition:fill .2s}
+.node.hot circle{fill:var(--red)}
+.node text{fill:#fff;font:bold 20px Cambria,Georgia,serif;text-anchor:middle;dominant-baseline:central}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+button,select{font:inherit;padding:8px 14px;border:1px solid var(--red);border-radius:4px;background:#fff;color:var(--red);cursor:pointer}
+button.main{background:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.map{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.map label{white-space:nowrap}
+.map select{padding:4px 8px;color:var(--navy)}
+#status{margin-top:16px;padding:14px 18px;background:var(--panel);border-left:8px solid var(--red);min-height:56px;font-size:19px}
+#edges{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{padding:4px 10px;border-radius:4px;color:#fff;background:var(--ok)}
+.chip.bad{background:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<h1>Alice’s Secret as a Graph Isomorphism</h1>
+<div class="graphs">
+  <div class="card"><h2>G<sub>0</sub></h2><svg id="g0" viewBox="0 0 396 340" role="img" aria-label="Graph G0"></svg></div>
+  <div class="card"><h2 id="midTitle">π(G<sub>0</sub>) — relabel and rearrange</h2><svg id="mid" viewBox="0 0 396 340" role="img" aria-label="Transformed graph"></svg></div>
+  <div class="card"><h2>G<sub>1</sub></h2><svg id="g1" viewBox="0 0 396 340" role="img" aria-label="Graph G1"></svg></div>
+</div>
+<div class="controls">
+  <button class="main" id="morph">▶ Apply π</button>
+  <button id="check">✓ Check edges</button>
+  <button id="reset">↺ Reset</button>
+  <button id="s1">Solution 1</button>
+  <button id="s2">Solution 2</button>
+  <button id="shuffle">Random guess</button>
+</div>
+<div class="map" id="map"><strong>π :</strong></div>
+<div id="status" aria-live="polite"></div>
+<div id="edges"></div>
+</main>
+<script>
+const P0={1:[198,60],2:[309,140],3:[266,271],4:[129,271],5:[87,140]};
+const P1={A:[198,65],C:[81,164],E:[315,164],D:[81,280],B:[315,280]};
+const E0=[[1,2],[2,3],[3,4],[4,5],[5,1],[1,3]];
+const E1=[['A','C'],['A','E'],['C','E'],['C','D'],['D','B'],['B','E']];
+const S1={1:'C',2:'A',3:'E',4:'B',5:'D'}, S2={1:'E',2:'A',3:'C',4:'D',5:'B'};
+const V=[1,2,3,4,5], L=['A','B','C','D','E'];
+let pi={...S1}, t=0, run=0;
+const $=id=>document.getElementById(id);
+const el=(tag,attrs,parent)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)n.setAttribute(k,attrs[k]);parent.appendChild(n);return n};
+const key=(a,b)=>[a,b].sort().join('');
+const has1=new Set(E1.map(e=>key(...e)));
+
+function draw(svg,pos,edges){
+  svg.innerHTML='';
+  const lines=edges.map(()=>el('line',{class:'edge'},svg));
+  const nodes={};
+  for(const v in pos){
+    const g=el('g',{class:'node'},svg);
+    el('circle',{r:25},g);
+    el('text',{},g).textContent=v;
+    nodes[v]=g;
+  }
+  const place=p=>{
+    edges.forEach(([a,b],i)=>{const l=lines[i];l.setAttribute('x1',p[a][0]);l.setAttribute('y1',p[a][1]);l.setAttribute('x2',p[b][0]);l.setAttribute('y2',p[b][1])});
+    for(const v in nodes)nodes[v].setAttribute('transform',`translate(${p[v]})`);
+  };
+  place(pos);
+  return {lines,nodes,place};
+}
+const left=draw($('g0'),P0,E0), right=draw($('g1'),P1,E1);
+// faint outline of G1 behind the moving graph
+$('mid').innerHTML='';
+const mid=draw($('mid'),P0,E0);
+const ghosts=E1.map(([a,b])=>{const l=el('line',{class:'ghost',x1:P1[a][0],y1:P1[a][1],x2:P1[b][0],y2:P1[b][1]},$('mid'));$('mid').prepend(l);return l});
+
+function setT(x){
+  t=x;
+  const e=x<.5?2*x*x:1-(-2*x+2)**2/2, p={};
+  V.forEach(v=>{const a=P0[v],b=P1[pi[v]];p[v]=[a[0]+(b[0]-a[0])*e,a[1]+(b[1]-a[1])*e]});
+  mid.place(p);
+  V.forEach(v=>mid.nodes[v].querySelector('text').textContent=x<.5?v:pi[v]);
+  ghosts.forEach(g=>g.style.opacity=Math.min(1,x*2));
+}
+const valid=()=>new Set(Object.values(pi)).size===5;
+function clearMarks(){
+  [left,mid,right].forEach(g=>{g.lines.forEach(l=>l.setAttribute('class','edge'));Object.values(g.nodes).forEach(n=>n.classList.remove('hot'))});
+  $('edges').innerHTML='';
+}
+function reset(msg){
+  run++;clearMarks();setT(0);
+  const ok=valid();
+  $('morph').disabled=$('check').disabled=!ok;
+  $('status').innerHTML=ok?(msg||'Choose a mapping π, then apply it or check it edge by edge.'):'Not a permutation: each letter must be used exactly once.';
+}
+function morph(){
+  reset('Moving each vertex v of G<sub>0</sub> to the position of π(v) in G<sub>1</sub>…');
+  const id=run,start=performance.now();
+  (function frame(now){
+    if(id!==run)return;
+    const x=Math.max(0,Math.min(1,(now-start)/2200));
+    setT(x);
+    if(x<1)return requestAnimationFrame(frame);
+    const n=E0.filter(([a,b])=>has1.has(key(pi[a],pi[b]))).length;
+    E0.forEach(([a,b],i)=>mid.lines[i].classList.add(has1.has(key(pi[a],pi[b]))?'ok':'bad'));
+    $('status').innerHTML=n===6?'All 6 edges land on edges of G<sub>1</sub>, so π(G<sub>0</sub>) = G<sub>1</sub> ✓':`Only ${n} of 6 edges land on edges of G<sub>1</sub>, so this π is not an isomorphism ✗`;
+  })(start);
+}
+async function check(){
+  reset();const id=run;let n=0;
+  for(let i=0;i<E0.length;i++){
+    const [a,b]=E0[i],u=pi[a],v=pi[b],ok=has1.has(key(u,v));
+    [left.nodes[a],left.nodes[b],right.nodes[u],right.nodes[v]].forEach(x=>x.classList.add('hot'));
+    left.lines[i].classList.add(ok?'ok':'bad');
+    const j=E1.findIndex(e=>key(...e)===key(u,v));
+    if(j>=0)right.lines[j].classList.add('ok');
+    n+=ok;
+    $('status').innerHTML=`Edge {${a}, ${b}} maps to {${u}, ${v}}: ${ok?'is an edge of G<sub>1</sub> ✓':'is NOT an edge of G<sub>1</sub> ✗'}`;
+    const c=document.createElement('span');c.className='chip'+(ok?'':' bad');c.textContent=`${a}${b} → ${u}${v} ${ok?'✓':'✗'}`;$('edges').appendChild(c);
+    await new Promise(r=>setTimeout(r,1100));
+    if(id!==run)return;
+    [left.nodes[a],left.nodes[b],right.nodes[u],right.nodes[v]].forEach(x=>x.classList.remove('hot'));
+  }
+  $('status').innerHTML=n===6?'Verified: π is a bijection and preserves all 6 edges. G<sub>0</sub> ≅ G<sub>1</sub> ✓':`Rejected: only ${n} of 6 edges are preserved ✗`;
+}
+const selects=V.map(v=>{
+  const lab=document.createElement('label'),s=document.createElement('select');
+  L.forEach(x=>s.add(new Option(x,x)));
+  s.onchange=()=>{pi[v]=s.value;reset()};
+  lab.append(`${v} → `,s);$('map').appendChild(lab);return s;
+});
+function use(m,msg){pi={...m};V.forEach((v,i)=>selects[i].value=pi[v]);reset(msg)}
+$('morph').onclick=morph;$('check').onclick=check;$('reset').onclick=()=>reset();
+$('s1').onclick=()=>use(S1,'Loaded solution 1.');
+$('s2').onclick=()=>use(S2,'Loaded solution 2, the mirror image of solution 1.');
+$('shuffle').onclick=()=>{const a=[...L];for(let i=4;i;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}use(Object.fromEntries(V.map((v,i)=>[v,a[i]])),'Random guess loaded. Check whether it works.')};
+use(S1);
+</script>
+</body>
+</html>
